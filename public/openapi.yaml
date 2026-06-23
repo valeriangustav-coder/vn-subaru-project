@@ -1,0 +1,369 @@
+openapi: 3.0.3
+info:
+  title: VN Subaru Garage API
+  description: |
+    REST API for the VN Subaru garage management system (Tanzania).
+    Implement this contract in **Laravel** (recommended: Laravel 11 + Sanctum for auth, l5-swagger for live spec).
+
+    **Currency:** TZS (Tanzanian Shilling) — integer amounts (no decimals).
+    **VAT:** 18% (Tanzania standard rate).
+  version: 1.0.0
+  contact:
+    name: VN Subaru
+    email: garage@vnsubaru.co.tz
+servers:
+  - url: https://api.vnsubaru.co.tz/api/v1
+    description: Production
+  - url: http://localhost:8000/api/v1
+    description: Local Laravel (php artisan serve)
+
+tags:
+  - name: Auth
+  - name: Customers
+  - name: Vehicles
+  - name: Inventory
+  - name: Invoices
+
+security:
+  - bearerAuth: []
+
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Login and receive a Sanctum token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  user: { $ref: '#/components/schemas/User' }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke current token
+      responses: { "204": { description: No Content } }
+
+  /customers:
+    get:
+      tags: [Customers]
+      summary: List customers
+      parameters:
+        - { name: search, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Customer' } }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+    post:
+      tags: [Customers]
+      summary: Create customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerInput' }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Customer' } } } }
+
+  /customers/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Customers]
+      summary: Get customer
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Customer' } } } }
+        "404": { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Customers]
+      summary: Update customer
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CustomerInput' } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Customer' } } } }
+    delete:
+      tags: [Customers]
+      summary: Delete customer
+      responses: { "204": { description: No Content } }
+
+  /vehicles:
+    get:
+      tags: [Vehicles]
+      summary: List vehicles
+      parameters:
+        - { name: customer_id, in: query, schema: { type: string } }
+        - { name: search, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Vehicle' } }
+    post:
+      tags: [Vehicles]
+      summary: Register vehicle
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/VehicleInput' } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Vehicle' } } } }
+
+  /vehicles/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Vehicles]
+      summary: Get vehicle
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Vehicle' } } } }
+    delete:
+      tags: [Vehicles]
+      summary: Delete vehicle
+      responses: { "204": { description: No Content } }
+
+  /parts:
+    get:
+      tags: [Inventory]
+      summary: List spare parts
+      parameters:
+        - { name: low_stock, in: query, schema: { type: boolean } }
+        - { name: category, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Part' } }
+    post:
+      tags: [Inventory]
+      summary: Create part
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PartInput' } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Part' } } } }
+
+  /parts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [Inventory]
+      summary: Update part (stock, price, etc.)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PartInput' } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Part' } } } }
+    delete:
+      tags: [Inventory]
+      summary: Delete part
+      responses: { "204": { description: No Content } }
+
+  /invoices:
+    get:
+      tags: [Invoices]
+      summary: List invoices
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [draft, issued, paid, overdue] } }
+        - { name: customer_id, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Invoice' } }
+    post:
+      tags: [Invoices]
+      summary: Create invoice
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/InvoiceInput' } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Invoice' } } } }
+
+  /invoices/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Invoices]
+      summary: Get invoice
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Invoice' } } } }
+
+  /invoices/{id}/pay:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Invoices]
+      summary: Mark invoice as paid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                method: { type: string, enum: [cash, mpesa, tigopesa, airtelmoney, bank] }
+                reference: { type: string }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Invoice' } } } }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum
+
+  responses:
+    NotFound:
+      description: Not found
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        message: { type: string }
+        errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
+
+    PaginationMeta:
+      type: object
+      properties:
+        current_page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [admin, mechanic, accountant] }
+
+    Customer:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        phone: { type: string, example: "+255 712 345 678" }
+        email: { type: string, format: email, nullable: true }
+        city: { type: string, example: "Dar es Salaam" }
+        created_at: { type: string, format: date-time }
+    CustomerInput:
+      type: object
+      required: [name, phone, city]
+      properties:
+        name: { type: string }
+        phone: { type: string }
+        email: { type: string, format: email, nullable: true }
+        city: { type: string }
+
+    Vehicle:
+      type: object
+      properties:
+        id: { type: string }
+        customer_id: { type: string }
+        plate: { type: string, example: "T 123 ABC" }
+        model: { type: string, example: "Subaru Forester" }
+        year: { type: integer }
+        mileage: { type: integer, description: "Kilometers" }
+        vin: { type: string, nullable: true }
+        color: { type: string, nullable: true }
+    VehicleInput:
+      type: object
+      required: [customer_id, plate, model, year]
+      properties:
+        customer_id: { type: string }
+        plate: { type: string }
+        model: { type: string }
+        year: { type: integer }
+        mileage: { type: integer }
+        vin: { type: string, nullable: true }
+        color: { type: string, nullable: true }
+
+    Part:
+      type: object
+      properties:
+        id: { type: string }
+        sku: { type: string }
+        name: { type: string }
+        category: { type: string }
+        stock: { type: integer }
+        reorder_level: { type: integer }
+        unit_price: { type: integer, description: "TZS" }
+    PartInput:
+      type: object
+      required: [sku, name, category, stock, reorder_level, unit_price]
+      properties:
+        sku: { type: string }
+        name: { type: string }
+        category: { type: string }
+        stock: { type: integer }
+        reorder_level: { type: integer }
+        unit_price: { type: integer }
+
+    InvoiceItem:
+      type: object
+      required: [description, qty, unit_price]
+      properties:
+        description: { type: string }
+        qty: { type: integer, minimum: 1 }
+        unit_price: { type: integer, description: "TZS" }
+
+    Invoice:
+      type: object
+      properties:
+        id: { type: string }
+        number: { type: string, example: "INV-2025-0001" }
+        customer_id: { type: string }
+        vehicle_id: { type: string, nullable: true }
+        items: { type: array, items: { $ref: '#/components/schemas/InvoiceItem' } }
+        vat_rate: { type: number, example: 0.18 }
+        status: { type: string, enum: [draft, issued, paid, overdue] }
+        subtotal: { type: integer }
+        vat: { type: integer }
+        total: { type: integer }
+        issued_at: { type: string, format: date }
+        paid_at: { type: string, format: date, nullable: true }
+    InvoiceInput:
+      type: object
+      required: [customer_id, items]
+      properties:
+        customer_id: { type: string }
+        vehicle_id: { type: string, nullable: true }
+        items: { type: array, items: { $ref: '#/components/schemas/InvoiceItem' } }
+        vat_rate: { type: number, default: 0.18 }
